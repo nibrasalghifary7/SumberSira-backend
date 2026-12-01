@@ -27,7 +27,7 @@ Dokumentasi lengkap endpoint (body, contoh respons, kode galat, contoh curl/Powe
 - **Galeri foto** — unggah dengan verifikasi magic bytes (JPEG/PNG/WebP, maks 4 MB), moderasi admin; driver penyimpanan `local` atau `vercel-blob`.
 - **AI Photo** — perbaikan foto pengunjung (rotasi EXIF, resize, warna & ketajaman) dengan `sharp` melalui antarmuka `ImageEnhancer` (bisa diganti layanan AI sungguhan), dan bisa dibagikan ke galeri.
 - **Chatbot & FAQ** — AI menjawab seputar Sumber Sira (angka resmi dari database), FAQ sebagai cadangan; yang tidak bisa dijawab diteruskan ke pengelola dan balasannya dikirim balik ke aplikasi.
-- **AI Insight** — saran operasional harian untuk admin berbasis aturan melalui antarmuka `InsightGenerator`.
+- **Insight** — saran operasional harian untuk admin berbasis aturan (bukan AI) melalui antarmuka `InsightGenerator`.
 - **Keamanan** — helmet, CORS ketat di produksi, rate limiting per endpoint, hash password scrypt, cookie `HttpOnly`/`SameSite`/`Secure` di produksi.
 
 ## Teknologi
@@ -270,9 +270,10 @@ tests/
 docs/
   api.md               Dokumentasi lengkap API + contoh curl/PowerShell
   deployment.md        Docker, CI/CD, health check, graceful shutdown, strategi migrasi
-planning/
-  planning.md          Rencana kerja fase P0-P12 dan catatan asumsi
+  midtrans-setup.md    Langkah menyalakan pembayaran Midtrans (sandbox lalu produksi)
 scripts/
+  ai-check.ts          Cek kunci AI gratis (npm run ai:cek)
+  db-apply.ts          Terapkan migrasi lewat driver pg (npm run db:apply), juga untuk schema uji
   demo-crowd.ts        Menambah/menghapus data keramaian demo (isDemo)
   smoke/               Uji end-to-end per fase + all.ts
 .github/workflows/
@@ -352,7 +353,7 @@ Database Neon dipakai bersama, jadi data yang diubah satu orang terlihat oleh se
 - [x] P7 Chatbot FAQ + pencatatan pertanyaan belum terjawab
 - [x] P8 Galeri foto (moderasi admin, magic bytes, local/vercel-blob)
 - [x] P9 AI Photo (perbaikan foto dengan sharp, bisa dibagikan ke galeri)
-- [x] P10 AI Insight (saran operasional berbasis aturan)
+- [x] P10 Insight (saran operasional berbasis aturan, bukan AI)
 - [x] P11 Manajemen akun petugas/admin + ubah password
 - [x] P12 Penutup: dokumentasi lengkap, smoke test seluruh fase, kesiapan deploy
 - [x] P13 Keamanan & observability: log JSON + request ID, error handler terpusat, tes HTTP otomatis

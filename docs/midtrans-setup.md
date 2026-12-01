@@ -204,7 +204,7 @@ Kalau hanya ingin memastikan QR keluar dan status berubah **tanpa** webhook:
 | Webhook masuk tapi `403 FORBIDDEN` | Signature tidak cocok → server key di `.env` bukan yang dipakai Midtrans | Samakan key dengan environment transaksi |
 | Webhook `200 {ignored:true}` | `order_id` tidak ada di DB, atau `gross_amount` ≠ `payment.amount` | Pastikan transaksi dibuat lewat backend ini, jangan ubah nominal manual |
 | QR kedaluwarsa (15 menit) | Batas waktu Midtrans | Buat pesanan/tiket baru |
-| Foto galeri tidak tampil di HP | `PUBLIC_BASE_URL` kosong → URL `localhost` | Isi `PUBLIC_BASE_URL` (lihat Task 2 di `planning/lanjutan-config-midtrans.md`) |
+| Foto galeri tidak tampil di HP | `PUBLIC_BASE_URL` kosong → URL `localhost` | Isi `PUBLIC_BASE_URL` (lihat tabel variabel lingkungan di README) |
 | Error 500 "is not valid JSON" pada aksi tanpa body | body-parser menolak `"null"` (bug lama) | Sudah diperbaiki di klien; sisi server ditangani Task 3 |
 
 ---
