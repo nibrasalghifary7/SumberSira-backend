@@ -551,21 +551,31 @@ Pemetaan `transaction_status` Midtrans:
 
 ### POST /chat
 - **Akses**: Publik (`writeLimiter`)
-- **Body**: `{ "message": "jam buka?" }`
+- **Body**: `{ "message": "jam buka?", "history": [{ "role": "user" | "assistant", "text": "..." }] }` (`message` 1..300 karakter; `history` opsional, maks 8 pesan @ 600 karakter)
 - **Respons**:
   ```json
   {
     "answer": "Weekday buka 08.00-16.00, weekend 08.00-17.00 ya!",
-    "matched": true
+    "matched": true,
+    "source": "ai" // atau "faq"
   }
   ```
-  Jika tidak cocok, disimpan ke daftar pertanyaan belum terjawab dan mengembalikan:
+  Jika AI tidak bisa menjawab, atau AI tidak tersedia (kunci kosong, jatah habis, galat) dan FAQ tidak cocok, pertanyaan
+  **diteruskan ke pengelola** (masuk daftar Belum Terjawab) dan aplikasi menerima `questionId` untuk mengambil balasannya:
   ```json
   {
-    "answer": "Maaf, aku belum punya jawabannya. Pertanyaanmu sudah dicatat untuk admin ya.",
-    "matched": false
+    "answer": "Tanya Sira sedang istirahat dulu, jadi pertanyaanmu sudah diteruskan ke pengelola. ...",
+    "matched": false,
+    "source": "pengelola", // "ai" bila AI yang menyatakan tidak bisa menjawab
+    "questionId": "cmx4..."
   }
   ```
+
+### GET /chat/answers?ids=a,b,c
+- **Akses**: Publik (`publicLimiter`)
+- **Query**: `ids` berisi `questionId` dipisah koma (maks 20, masing-masing huruf/angka 10..40 karakter)
+- **Respons**: Hanya pertanyaan yang sudah dijawab pengelola: `[{ id, question, answer, answeredAt }]`; id lain diabaikan.
+- **Kode galat**: `400 VALIDATION`
 
 ### GET /chat/quick-questions
 - **Akses**: Publik
@@ -592,7 +602,14 @@ Pemetaan `transaction_status` Midtrans:
 
 ### GET /admin/faq/unanswered
 - **Akses**: Admin
-- **Respons**: Array pertanyaan pengunjung yang tidak cocok dengan FAQ mana pun, terbaru di atas: `[{ id, question, createdAt }]`
+- **Respons**: Array pertanyaan yang diteruskan chatbot dan **belum dijawab** pengelola, terbaru di atas: `[{ id, question, createdAt }]`
+
+### POST /admin/faq/unanswered/:id/answer
+- **Akses**: Admin
+- **Body**: `{ "answer": "..." }` (1..1000 karakter)
+- **Fungsi**: Jawab pertanyaan yang diteruskan. Balasan dikirim ke aplikasi lewat `GET /chat/answers`, dan pertanyaan keluar dari daftar Belum Terjawab.
+- **Respons**: `{ "ok": true }`
+- **Kode galat**: `400 VALIDATION`, `404 NOT_FOUND`
 
 ### DELETE /admin/faq/unanswered/:id
 - **Akses**: Admin

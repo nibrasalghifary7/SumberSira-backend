@@ -55,7 +55,7 @@ async function run() {
       body: JSON.stringify({ message: unknownQuestion }),
     });
     check("Pesan tak dikenal matched = false", rUnknown.status === 200 && rUnknown.body?.matched === false);
-    check("Pesan fallback default admin", rUnknown.body?.answer?.includes("dicatat untuk admin"));
+    check("Tanpa AI: pesan diteruskan ke pengelola", rUnknown.body?.answer?.includes("diteruskan ke pengelola") && rUnknown.body?.source === "pengelola");
 
     // Verifikasi tercatat di database & dapat dibaca admin di /admin/faq/unanswered
     const rAdminUnanswered = await request(baseUrl, "/admin/faq/unanswered", {

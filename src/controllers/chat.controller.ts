@@ -29,14 +29,18 @@ async function bacaTombolCepat(): Promise<string[]> {
   return TOMBOL_BAWAAN;
 }
 
-const JAWABAN_BELUM_TAHU = "Maaf, aku belum punya jawabannya. Pertanyaanmu sudah dicatat untuk admin ya.";
+// Dipakai saat AI tidak tersedia (kunci kosong, jatah harian atau kuota gratis habis, galat) dan FAQ tidak cocok.
+const JAWABAN_DITERUSKAN =
+  "Tanya Sira sedang istirahat dulu, jadi pertanyaanmu sudah diteruskan ke pengelola. Jawabannya akan muncul di chat ini, tapi butuh waktu karena dibalas langsung oleh pengelola ya.";
 
 // POST /chat (Publik)
 // 1) Tombol jawaban cepat (teks persis sama dengan tombol yang diatur admin) dijawab langsung dengan jawaban FAQ admin,
 //    tanpa AI: cepat, gratis, dan pasti sesuai yang ditulis admin.
-// 2) Pertanyaan lain dijawab AI yang hanya boleh memakai data resmi: harga, wahana, jam, keramaian, dan FAQ admin.
-//    Bila AI tidak tahu, pertanyaan dicatat ke daftar Belum Terjawab supaya admin bisa menambah FAQ.
-// 3) Tanpa AI (belum ada kunci, jatah harian habis, atau galat): cadangan pencocokan kata kunci FAQ seperti sebelumnya.
+// 2) Pertanyaan lain dijawab AI: angka dan aturan resmi (harga, wahana, jam, keramaian, FAQ) hanya dari data resmi,
+//    pertanyaan umum seputar Sumber Sira boleh dari pengetahuan umum AI. Bila AI tidak bisa menjawab, pertanyaan
+//    diteruskan ke pengelola (daftar Belum Terjawab) dan aplikasi menerima questionId untuk mengambil balasannya.
+// 3) Tanpa AI (belum ada kunci, jatah habis, atau galat): FAQ kata kunci bila cocok; bila tidak, diteruskan ke
+//    pengelola dengan pemberitahuan bahwa jawabannya butuh waktu.
 chatRouter.post("/", writeLimiter, async (req, res) => {
   const parsed = chatMessageSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -61,26 +65,35 @@ chatRouter.post("/", writeLimiter, async (req, res) => {
 
   const ai = await tanyaAsisten(pesan, parsed.data.history ?? []);
   if (ai) {
-    if (!ai.answered) await db.unansweredQuestion.create({ data: { question: pesan } });
-    return res.json({ answer: ai.answer, matched: ai.answered, source: "ai" });
+    if (!ai.answered) {
+      const q = await db.unansweredQuestion.create({ data: { question: pesan } });
+      return res.json({ answer: ai.answer, matched: false, source: "ai", questionId: q.id });
+    }
+    return res.json({ answer: ai.answer, matched: true, source: "ai" });
   }
 
   if (jawabanFaq) {
     return res.json({ answer: jawabanFaq, matched: true, source: "faq" });
   }
 
-  // Jika tidak cocok, catat ke UnansweredQuestion
-  await db.unansweredQuestion.create({
-    data: {
-      question: pesan,
-    },
-  });
+  // Tidak cocok dan AI tidak tersedia: teruskan ke pengelola. Aplikasi menyimpan questionId untuk mengambil balasan.
+  const q = await db.unansweredQuestion.create({ data: { question: pesan } });
+  return res.json({ answer: JAWABAN_DITERUSKAN, matched: false, source: "pengelola", questionId: q.id });
+});
 
-  return res.json({
-    answer: JAWABAN_BELUM_TAHU,
-    matched: false,
-    source: "faq",
+// GET /chat/answers?ids=a,b,c (Publik): balasan pengelola untuk pertanyaan yang diteruskan dari aplikasi.
+// Hanya pertanyaan yang sudah dijawab yang dikembalikan; id lain diabaikan.
+const answerIdsSchema = z.string().max(1000).transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean))
+  .pipe(z.array(z.string().regex(/^[a-z0-9]{10,40}$/i)).max(20));
+chatRouter.get("/answers", publicLimiter, async (req, res) => {
+  const parsed = answerIdsSchema.safeParse(String(req.query.ids ?? ""));
+  if (!parsed.success) return res.status(400).json({ error: "VALIDATION" });
+  if (parsed.data.length === 0) return res.json([]);
+  const list = await db.unansweredQuestion.findMany({
+    where: { id: { in: parsed.data }, answer: { not: null } },
+    orderBy: { answeredAt: "asc" },
   });
+  res.json(list.map((q) => ({ id: q.id, question: q.question, answer: q.answer, answeredAt: q.answeredAt?.toISOString() ?? null })));
 });
 
 // GET /chat/quick-questions (Publik)
@@ -194,7 +207,9 @@ adminFaqRouter.delete("/:id", requireAuth, requireRole("admin"), async (req, res
 
 // GET /admin/faq/unanswered (Admin)
 adminFaqRouter.get("/unanswered", requireAuth, requireRole("admin"), async (_req, res) => {
+  // Hanya yang belum dijawab pengelola; yang sudah dijawab tetap disimpan supaya balasannya bisa diambil aplikasi.
   const list = await db.unansweredQuestion.findMany({
+    where: { answer: null },
     orderBy: { createdAt: "desc" },
   });
   res.json(
@@ -203,6 +218,19 @@ adminFaqRouter.get("/unanswered", requireAuth, requireRole("admin"), async (_req
       createdAt: q.createdAt.toISOString(),
     }))
   );
+});
+
+// POST /admin/faq/unanswered/:id/answer (Admin): jawab pertanyaan yang diteruskan chatbot. Jawaban dikirim ke
+// aplikasi pengunjung lewat GET /chat/answers, dan pertanyaan keluar dari daftar Belum Terjawab.
+const answerBodySchema = z.object({ answer: z.string().trim().min(1).max(1000) });
+adminFaqRouter.post("/unanswered/:id/answer", requireAuth, requireRole("admin"), async (req, res) => {
+  const parsed = answerBodySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "VALIDATION", issues: parsed.error.issues });
+  const id = req.params.id as string;
+  const existing = await db.unansweredQuestion.findUnique({ where: { id } });
+  if (!existing) return res.status(404).json({ error: "NOT_FOUND" });
+  await db.unansweredQuestion.update({ where: { id }, data: { answer: parsed.data.answer, answeredAt: new Date() } });
+  res.json({ ok: true });
 });
 
 // DELETE /admin/faq/unanswered/:id (Admin)

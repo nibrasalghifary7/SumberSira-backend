@@ -68,6 +68,21 @@ async function run() {
       check("Tanpa AI, kata kunci FAQ tetap menjawab", cocok.body.matched === true && cocok.body.source === "faq" && String(cocok.body.answer).includes("[SMOKE]"), JSON.stringify(cocok.body));
       const tak = await request(baseUrl, "/chat", json("", "POST", { message: "[SMOKE] qwxzv plmkj" }));
       check("Tanpa AI, pertanyaan tak dikenal dijawab jujur dan dicatat", tak.body.matched === false && (await db.unansweredQuestion.count({ where: { question: "[SMOKE] qwxzv plmkj" } })) === 1);
+      // Diteruskan ke pengelola: aplikasi mendapat questionId, admin menjawab, balasan sampai ke aplikasi
+      const qid = tak.body.questionId;
+      check("Tanpa AI: diteruskan ke pengelola dengan questionId", tak.body.source === "pengelola" && typeof qid === "string" && String(tak.body.answer).includes("pengelola"));
+      const belum = await request(baseUrl, `/chat/answers?ids=${qid}`);
+      check("Belum dijawab: daftar balasan kosong", belum.status === 200 && Array.isArray(belum.body) && belum.body.length === 0);
+      check("Petugas tidak boleh menjawab 403", (await request(baseUrl, `/admin/faq/unanswered/${qid}/answer`, json(petugas, "POST", { answer: "x" }))).status === 403);
+      check("Jawaban kosong ditolak 400", (await request(baseUrl, `/admin/faq/unanswered/${qid}/answer`, json(admin, "POST", { answer: "  " }))).status === 400);
+      check("Pertanyaan tidak ada 404", (await request(baseUrl, "/admin/faq/unanswered/tidakadasamasekali/answer", json(admin, "POST", { answer: "x" }))).status === 404);
+      const jw = await request(baseUrl, `/admin/faq/unanswered/${qid}/answer`, json(admin, "POST", { answer: "[SMOKE] Jawaban pengelola." }));
+      check("Admin menjawab pertanyaan 200", jw.status === 200);
+      const sudah = await request(baseUrl, `/chat/answers?ids=${qid},abcdefghijklmn`);
+      check("Balasan pengelola sampai ke aplikasi", sudah.status === 200 && sudah.body.length === 1 && sudah.body[0].answer === "[SMOKE] Jawaban pengelola." && typeof sudah.body[0].answeredAt === "string");
+      const daftar = await request(baseUrl, "/admin/faq/unanswered", { headers: { Cookie: admin } });
+      check("Yang sudah dijawab keluar dari Belum Terjawab", daftar.status === 200 && !daftar.body.some((q: { id: string }) => q.id === qid));
+      check("ids tidak valid ditolak 400", (await request(baseUrl, "/chat/answers?ids=" + "x".repeat(1200))).status === 400);
     }
 
     // ---- Dengan AI tiruan ----
@@ -98,11 +113,12 @@ async function run() {
     check("Teks pengunjung hanya di pesan, bukan di prompt sistem", !p.system.includes("berdua pakai motor") && p.messages[p.messages.length - 1].content.includes("berdua pakai motor"));
     check("Riwayat dimulai dari pengunjung dan berselang-seling", p.messages[0].role === "user" && p.messages.every((m, i) => i === 0 || m.role !== p.messages[i - 1].role));
 
-    // AI bilang tidak tahu: dicatat untuk admin
+    // AI bilang tidak tahu: diteruskan ke pengelola
     const t3 = klienTiruan(() => jawab(false, "Aku belum punya infonya, sudah dicatat untuk pengelola ya."));
     setAiClientForTests(t3.klien);
     const tidakTahu = await request(baseUrl, "/chat", json("", "POST", { message: "[SMOKE] ada diskon pelajar?" }));
     check("AI tidak tahu: matched false dan dicatat ke admin", tidakTahu.body.matched === false && tidakTahu.body.source === "ai" && (await db.unansweredQuestion.count({ where: { question: "[SMOKE] ada diskon pelajar?" } })) === 1);
+    check("AI tidak tahu: aplikasi mendapat questionId untuk mengambil balasan pengelola", typeof tidakTahu.body.questionId === "string");
 
     // Jatah harian: setelah habis, beralih ke cadangan
     const t4 = klienTiruan(() => jawab(true, "x"));

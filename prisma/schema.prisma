@@ -191,9 +191,12 @@ model Faq {
 }
 
 model UnansweredQuestion {
-  id        String   @id @default(cuid())
-  question  String
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  question   String
+  createdAt  DateTime  @default(now())
+  // Jawaban pengelola untuk pertanyaan yang diteruskan chatbot; dikirim balik ke aplikasi pengunjung.
+  answer     String?
+  answeredAt DateTime?
 }
 
 
