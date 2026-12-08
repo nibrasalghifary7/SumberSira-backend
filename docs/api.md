@@ -779,6 +779,39 @@ Pemetaan `transaction_status` Midtrans:
 
 ---
 
+## 14a. Bot WhatsApp (e-tiket dan invoice sebagai gambar)
+
+Pengunjung menekan tombol "Kirim ke WhatsApp" di aplikasi. Tombol membuka chat ke nomor bot dengan pesan
+`TIKET TK-1249` (atau `INVOICE SS-20261209-001`) yang sudah terisi, pengunjung menekan kirim, lalu bot membalas
+gambar struk PNG yang dibuat server dari data database. Panduan menyalakan: `docs/whatsapp-bot-setup.md`.
+
+### GET /whatsapp/info
+- **Akses**: Publik
+- **Respons**: `{ "enabled": true, "number": "15551234567" }`. Bila bot belum disetel: `{ "enabled": false, "number": null }`,
+  aplikasi lalu memakai menu bagikan biasa.
+
+### GET /webhooks/whatsapp
+- **Akses**: dipanggil Meta saat mendaftarkan webhook.
+- **Query**: `hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`.
+- **Respons**: isi `hub.challenge` (text/plain) bila `hub.verify_token` sama dengan `WHATSAPP_VERIFY_TOKEN`, selain itu `403`.
+
+### POST /webhooks/whatsapp
+- **Akses**: dipanggil Meta untuk setiap pesan masuk. Wajib header `X-Hub-Signature-256` yang sah
+  (HMAC-SHA256 body mentah dengan `WHATSAPP_APP_SECRET`), selain itu `403`. Bot mati: `404`.
+- **Respons**: langsung `200`, pesan diproses di belakang.
+- **Aturan balasan**:
+  - Kode dikenali dari `TK-1249`, `TK 1249`, `TK1249`, `SS-20261209-001`, huruf besar atau kecil.
+  - Struk hanya dikirim bila nomor pengirim sama dengan nomor WhatsApp pemesan. Kode yang tidak ada dan kode
+    milik nomor lain mendapat balasan yang sama.
+  - QRIS belum lunas dibalas teks "belum lunas". Tunai belum dibayar tetap dikirim dengan judul "Bayar Tunai di Loket".
+    Pembayaran kedaluwarsa, gagal, atau batal dibalas "tidak berlaku".
+  - Pesan tanpa kode dibalas petunjuk, paling sering sekali per 10 menit per nomor.
+  - Paling banyak 10 permintaan struk per 10 menit per nomor. Pesan yang dikirim ulang Meta tidak dibalas dua kali.
+  - Bot hanya membalas pesan pengunjung (pesan layanan di jendela 24 jam), tidak pernah mengirim template.
+
+
+---
+
 ## 15. Kumpulan Contoh Permintaan (curl & PowerShell)
 
 > `BASE` = `http://localhost:4000`. Contoh PowerShell memakai `Invoke-RestMethod`; cookie sesi disimpan di variabel `$session`.

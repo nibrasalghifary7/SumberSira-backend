@@ -15,6 +15,8 @@ declare global {
       id: string;
       /** Logger anak (child logger) yang sudah membawa request ID. */
       log: Logger;
+      /** Body mentah, hanya diisi untuk webhook WhatsApp (memeriksa tanda tangan Meta). */
+      rawBody?: Buffer;
     }
 
     interface Locals {

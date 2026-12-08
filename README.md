@@ -267,10 +267,12 @@ src/
   types/express.d.ts   Tipe req.id, req.log, res.locals.user, res.locals.sessionId
 tests/
   api.test.ts          Tes HTTP: 4xx/401/403/404/500, rate limit, request ID
+  whatsapp.test.ts     Tes bot WhatsApp: baca kode, cocok nomor, batas, tanda tangan webhook, gambar struk
 docs/
   api.md               Dokumentasi lengkap API + contoh curl/PowerShell
   deployment.md        Docker, CI/CD, health check, graceful shutdown, strategi migrasi
   midtrans-setup.md    Langkah menyalakan pembayaran Midtrans (sandbox lalu produksi)
+  whatsapp-bot-setup.md  Langkah menyalakan bot WhatsApp yang membalas gambar e-tiket/invoice
 scripts/
   ai-check.ts          Cek kunci AI gratis (npm run ai:cek)
   db-apply.ts          Terapkan migrasi lewat driver pg (npm run db:apply), juga untuk schema uji

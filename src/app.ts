@@ -46,8 +46,17 @@ app.use(
 // 3. Jaring pengaman rate limit untuk seluruh endpoint (selain health dan file statis).
 app.use(generalLimiter);
 
-// 4. Parser body dan cookie.
-app.use(express.json({ limit: "100kb" }));
+// 4. Parser body dan cookie. Untuk webhook WhatsApp, body mentah ikut disimpan karena tanda tangan Meta
+//    dihitung dari byte aslinya, bukan dari JSON yang sudah diurai.
+app.use(
+  express.json({
+    limit: "100kb",
+    verify: (req, _res, buf) => {
+      const r = req as express.Request;
+      if (r.originalUrl?.startsWith("/webhooks/whatsapp")) r.rawBody = Buffer.from(buf);
+    },
+  })
+);
 app.use(cookieParser());
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {

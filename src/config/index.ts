@@ -78,6 +78,25 @@ const envSchema = z.object({
   // ke cadangan tanpa AI. 0 = matikan AI.
   CHAT_AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(150),
   PHOTO_AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(100),
+  // Bot WhatsApp (WhatsApp Cloud API resmi dari Meta). Pengunjung mengirim kode tiket ke nomor bot, bot membalas
+  // gambar e-tiket/invoice. Hanya membalas di jendela 24 jam (pesan layanan, gratis); tidak pernah mengirim template
+  // berbayar. Semua kosong = bot mati dan aplikasi kembali ke menu bagikan biasa.
+  // Token akses dan Phone number ID dari Meta for Developers > WhatsApp > API Setup.
+  WHATSAPP_TOKEN: z.string().default(""),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().default(""),
+  // Nomor bot yang ditampilkan ke aplikasi (tombol membuka wa.me/<nomor>), mis. 15551234567 atau 6281234567890.
+  WHATSAPP_DISPLAY_NUMBER: z
+    .string()
+    .default("")
+    .transform((v) => {
+      const d = v.replace(/\D/g, "");
+      return d.startsWith("0") ? `62${d.slice(1)}` : d;
+    }),
+  // Teks bebas buatan sendiri, dicocokkan saat Meta memverifikasi alamat webhook.
+  WHATSAPP_VERIFY_TOKEN: z.string().default(""),
+  // App Secret (App settings > Basic) untuk memeriksa tanda tangan X-Hub-Signature-256. Wajib di produksi.
+  WHATSAPP_APP_SECRET: z.string().default(""),
+  WHATSAPP_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v25.0"),
 }).superRefine((data, ctx) => {
   if (data.PUBLIC_BASE_URL) {
     let valid = false;

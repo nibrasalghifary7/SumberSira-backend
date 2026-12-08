@@ -12,6 +12,7 @@ import { adminGalleryRouter, galleryRouter } from "../controllers/gallery.contro
 import { aiPhotoRouter } from "../controllers/ai-photo.controller.js";
 import { adminInsightRouter } from "../controllers/insight.controller.js";
 import { adminStaffRouter } from "../controllers/staff.controller.js";
+import { whatsappRouter, whatsappWebhookRouter } from "../controllers/whatsapp.controller.js";
 
 // Daftar alamat dasar tiap controller. Urutannya sama dengan sebelumnya.
 // Publik: dipakai aplikasi pengunjung. Awalan /admin: khusus web admin dan wajib login.
@@ -40,4 +41,6 @@ export function registerRoutes(app: Express) {
   app.use("/ai-photo", aiPhotoRouter);
   app.use("/admin/insight", adminInsightRouter);
   app.use("/admin/staff", adminStaffRouter);
+  app.use("/whatsapp", whatsappRouter);
+  app.use("/webhooks/whatsapp", whatsappWebhookRouter);
 }
