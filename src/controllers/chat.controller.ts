@@ -5,8 +5,9 @@ import { writeLimiter, publicLimiter } from "../utils/limiters.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { chatMessageSchema, createFaqSchema, quickQuestionsSchema, updateFaqSchema } from "../models/faq.model.js";
 import { config } from "../config/index.js";
-import { aiAktif } from "../services/ai/client.js";
+import { aiAktif, alasanJedaAi, sisaJedaDetik } from "../services/ai/client.js";
 import { batasChat, tanyaAsisten } from "../services/ai/chatbot.js";
+import { perluasKataKunci } from "../utils/kata-kunci.js";
 
 export const chatRouter = Router();
 export const adminFaqRouter = Router();
@@ -55,7 +56,10 @@ chatRouter.post("/", writeLimiter, async (req, res) => {
     where: { active: true },
     orderBy: { sortOrder: "asc" },
   });
-  const jawabanFaq = faqs.find((faq) => faq.keys.some((key) => pesanKecil.includes(key.toLowerCase().trim())))?.answer ?? null;
+  // Kata gaul, singkatan, dan bahasa Inggris ditambah padanannya dulu (mis. "htm" -> "harga tiket masuk") supaya FAQ
+  // tetap cocok saat AI tidak tersedia.
+  const teksCocok = perluasKataKunci(pesan);
+  const jawabanFaq = faqs.find((faq) => faq.keys.some((key) => teksCocok.includes(key.toLowerCase().trim())))?.answer ?? null;
 
   const tombol = await bacaTombolCepat();
   const dariTombol = tombol.some((t) => t.trim().toLowerCase() === pesanKecil.trim());
@@ -122,13 +126,16 @@ adminFaqRouter.put("/quick-questions", requireAuth, requireRole("admin"), async 
   res.json({ questions: unik });
 });
 
-// GET /admin/faq/ai-status (Admin): apakah chatbot AI aktif, dan berapa jatah hari ini terpakai
+// GET /admin/faq/ai-status (Admin): apakah chatbot AI aktif, berapa jatah hari ini terpakai, dan apakah AI sedang
+// dijeda (kuota gratis habis atau kunci ditolak). Selama dijeda, pertanyaan dijawab FAQ atau diteruskan ke pengelola.
 adminFaqRouter.get("/ai-status", requireAuth, requireRole("admin"), (_req, res) => {
   res.json({
     enabled: aiAktif() && config.CHAT_AI_DAILY_LIMIT > 0,
     model: config.CHAT_MODEL,
     dailyLimit: config.CHAT_AI_DAILY_LIMIT,
     usedToday: batasChat.terpakai(),
+    pausedSeconds: sisaJedaDetik(),
+    pauseReason: alasanJedaAi(),
   });
 });
 

@@ -33,12 +33,18 @@ const BATAS_WAKTU_MS = 30_000;
 // Jeda otomatis: saat penyedia membalas "kuota habis" (429) atau kunci ditolak (401/403), panggilan berikutnya langsung
 // dialihkan ke cadangan tanpa menembak penyedia lagi sampai jeda selesai. Melindungi kuota gratis dan mempercepat jawaban.
 let jedaSampai = 0;
-const jedakan = (detik: number) => {
-  jedaSampai = Math.max(jedaSampai, Date.now() + detik * 1000);
+let alasanJeda = "";
+const jedakan = (detik: number, alasan: string) => {
+  const sampai = Date.now() + detik * 1000;
+  if (sampai >= jedaSampai) alasanJeda = alasan;
+  jedaSampai = Math.max(jedaSampai, sampai);
 };
 export const sisaJedaDetik = () => Math.max(0, Math.ceil((jedaSampai - Date.now()) / 1000));
+// Alasan jeda yang sedang berjalan (kosong bila AI tidak dijeda), untuk status AI di dasbor admin.
+export const alasanJedaAi = () => (sisaJedaDetik() > 0 ? alasanJeda : "");
 export function resetJedaUntukUji() {
   jedaSampai = 0;
+  alasanJeda = "";
 }
 
 // Pesan galat singkat untuk log, plus penanda apakah yang habis adalah kuota HARIAN. Penanda dicari di seluruh isi balasan
@@ -86,10 +92,13 @@ function buatKlienHttp(): AiClient {
         if (res.status === 429) {
           // Kuota harian: jeda lama. Kuota per menit: ikuti Retry-After bila ada, kalau tidak 60 detik.
           const retry = Number(res.headers.get("retry-after"));
-          jedakan(harian ? 3600 : Number.isFinite(retry) && retry > 0 ? Math.min(retry, 900) : 60);
+          jedakan(
+            harian ? 3600 : Number.isFinite(retry) && retry > 0 ? Math.min(retry, 900) : 60,
+            harian ? "Kuota harian AI gratis dari Google habis" : "Kuota per menit AI gratis dari Google habis",
+          );
         } else if (res.status === 401 || res.status === 403 || (res.status === 400 && /api[\s_-]?key/i.test(pesan))) {
           // Kunci ditolak. Google membalas kunci salah dengan 400 ("Please pass a valid API key"), bukan 401.
-          jedakan(600);
+          jedakan(600, "Kunci AI_API_KEY ditolak Google");
         }
         throw new AiGalat(`AI membalas ${res.status}${pesan ? `: ${pesan}` : ""}`, res.status);
       }

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { db } from "../config/database.js";
 import { getStorageDriver } from "../services/storage/index.js";
 import { handleUpload, validateImageBuffer } from "../services/storage/upload.js";
-import { autoEnhancer } from "../services/enhancer.js";
+import { ambilPenilaian, autoEnhancer, ingatPenilaian } from "../services/enhancer.js";
 import { aiPhotoLimiter, writeLimiter, publicLimiter } from "../utils/limiters.js";
 import { shareSchema, strengthSchema } from "../models/ai-photo.model.js";
 
@@ -54,6 +54,8 @@ aiPhotoRouter.post("/", aiPhotoLimiter, handleUpload, async (req, res) => {
     // Perbaikan foto: AI menilai kondisi foto, mesin pengolahan gambar menerapkannya (tidak mengubah bentuk, wajah, atau latar)
     const strength = bacaKekuatan(req.body?.strength);
     const enhanced = await autoEnhancer.enhance(req.file.buffer, { strength });
+    // Simpan penilaiannya: geser slider kekuatan nanti memakai penilaian yang sama, tanpa menanyai AI lagi.
+    ingatPenilaian(job.id, enhanced.saran);
 
     const uploadedResult = await driver.put(resultKey, enhanced.jpeg, "image/jpeg");
 
@@ -87,8 +89,10 @@ aiPhotoRouter.post("/", aiPhotoLimiter, handleUpload, async (req, res) => {
   }
 });
 
-// POST /ai-photo/:id/strength (Publik): atur ulang kekuatan perbaikan dari foto asli yang sudah tersimpan (slider di aplikasi)
-aiPhotoRouter.post("/:id/strength", aiPhotoLimiter, async (req, res) => {
+// POST /ai-photo/:id/strength (Publik): atur ulang kekuatan perbaikan dari foto asli yang sudah tersimpan (slider di aplikasi).
+// Penilaian AI dari saat unggah dipakai ulang, jadi geser slider cukup sekitar 1 detik dan tidak memakai kuota AI.
+// Karena itu batasnya memakai writeLimiter (20/menit), bukan batas unggah foto yang ketat.
+aiPhotoRouter.post("/:id/strength", writeLimiter, async (req, res) => {
   const parsed = strengthSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "VALIDATION", issues: parsed.error.issues });
@@ -104,7 +108,9 @@ aiPhotoRouter.post("/:id/strength", aiPhotoLimiter, async (req, res) => {
     if (!asli.ok) throw new Error(`Foto asli tidak terbaca (${asli.status})`);
     const buffer = Buffer.from(await asli.arrayBuffer());
 
-    const enhanced = await autoEnhancer.enhance(buffer, { strength: parsed.data.strength });
+    // Penilaian lama tidak ada di memori (mis. server baru mulai ulang): AI menilai sekali, lalu disimpan untuk geseran berikutnya.
+    const enhanced = await autoEnhancer.enhance(buffer, { strength: parsed.data.strength, saran: ambilPenilaian(job.id) });
+    ingatPenilaian(job.id, enhanced.saran);
     const driver = getStorageDriver();
     const resultKey = `ai/${crypto.randomUUID()}-result.jpg`;
     const uploaded = await driver.put(resultKey, enhanced.jpeg, "image/jpeg");
