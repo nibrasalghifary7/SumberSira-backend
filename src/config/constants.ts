@@ -17,18 +17,6 @@ export const BOOKING_SLOT_ITEMS = BOOKING_SLOTS.map((slot) => {
   };
 });
 
-export const HOURLY_FORECAST = [
-  { hour: "08", count: 30 },
-  { hour: "09", count: 60 },
-  { hour: "10", count: 135 },
-  { hour: "11", count: 225 },
-  { hour: "12", count: 285 },
-  { hour: "13", count: 270 },
-  { hour: "14", count: 240 },
-  { hour: "15", count: 120 },
-  { hour: "16", count: 45 },
-];
-
 export function getCrowdLabel(percent: number): "Sepi" | "Sedang" | "Ramai" {
   if (percent < 40) return "Sepi";
   if (percent <= 75) return "Sedang";

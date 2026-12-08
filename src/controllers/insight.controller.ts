@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { db } from "../config/database.js";
-import { HOURLY_FORECAST } from "../config/constants.js";
 import { ruleBasedInsightGenerator } from "../services/insight.js";
 import { calculateCurrentCrowd } from "./crowd.controller.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
@@ -36,8 +35,8 @@ adminInsightRouter.get("/", requireAuth, requireRole("admin"), async (_req, res)
   }
   const rating = reviewCount > 0 ? Math.round((starSum / reviewCount) * 10) / 10 : 0;
 
-  // Jam terpadat dari konstanta HOURLY_FORECAST
-  const peak = HOURLY_FORECAST.reduce((a, b) => (b.count > a.count ? b : a));
+  // Jam terpadat hari ini dari grafik per jam (dihitung dari tiket di database); null bila belum ada pengunjung.
+  const peak = crowd.forecast.reduce((a, b) => (b.count > a.count ? b : a));
 
   const crowdSummary = {
     inside: crowd.inside,
@@ -57,7 +56,7 @@ adminInsightRouter.get("/", requireAuth, requireRole("admin"), async (_req, res)
     reviewCount,
     distribution,
     crowd: crowdSummary,
-    peakHour: peak.hour,
+    peakHour: peak.count > 0 ? peak.hour : null,
     suggestions,
   });
 });

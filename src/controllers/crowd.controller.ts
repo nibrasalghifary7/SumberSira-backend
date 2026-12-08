@@ -2,16 +2,60 @@ import { Router } from "express";
 import { db } from "../config/database.js";
 import { getPricing } from "../utils/pricing.js";
 import { jakartaDate, startOfDayJakarta } from "../utils/time.js";
-import { HOURLY_FORECAST, getCrowdLabel } from "../config/constants.js";
+import { getCrowdLabel } from "../config/constants.js";
+import { buildTodayHourly, closingTime, peoplePerHour, type HourlyCrowd, type Visit } from "../utils/hourly-crowd.js";
 import { publicLimiter } from "../utils/limiters.js";
 import { requireAuth } from "../middleware/auth.js";
 
 export const crowdRouter = Router();
 export const adminDashboardRouter = Router();
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Prakiraan jam yang belum lewat memakai rata-rata 7 hari terakhir. Hasilnya disimpan 10 menit
+// karena data hari-hari sebelumnya jarang berubah, sedangkan angka hari ini selalu dihitung ulang.
+const HISTORY_DAYS = 7;
+const HISTORY_TTL_MS = 10 * 60 * 1000;
+let historyCache: { today: string; at: number; days: number[][] } | null = null;
+
+// Tiket yang di-scan masuk dalam rentang waktu tertentu.
+async function visitsBetween(from: Date, to: Date): Promise<Visit[]> {
+  const rows = await db.ticket.findMany({
+    where: { checkInAt: { gte: from, lt: to } },
+    select: { checkInAt: true, checkOutAt: true, adults: true, kids: true },
+  });
+  return rows.map((r) => ({ checkInAt: r.checkInAt as Date, checkOutAt: r.checkOutAt, people: r.adults + r.kids }));
+}
+
+// Jumlah orang per jam pada tiap hari sebelumnya yang ada kunjungannya.
+async function historyPerHour(today: string): Promise<number[][]> {
+  if (historyCache && historyCache.today === today && Date.now() - historyCache.at < HISTORY_TTL_MS) {
+    return historyCache.days;
+  }
+  const startToday = startOfDayJakarta(today);
+  const visits = await visitsBetween(new Date(startToday.getTime() - HISTORY_DAYS * DAY_MS), startToday);
+  const perDate = new Map<string, Visit[]>();
+  for (const v of visits) {
+    const date = jakartaDate(v.checkInAt);
+    perDate.set(date, [...(perDate.get(date) ?? []), v]);
+  }
+  const days = [...perDate].map(([date, list]) => peoplePerHour(list, date, closingTime(date)));
+  historyCache = { today, at: Date.now(), days };
+  return days;
+}
+
+// Grafik keramaian per jam hari ini, seluruhnya dari database (lihat utils/hourly-crowd.ts).
+export async function hourlyCrowdToday(today: string, now = new Date()): Promise<HourlyCrowd[]> {
+  const startToday = startOfDayJakarta(today);
+  const [todayVisits, history] = await Promise.all([
+    visitsBetween(startToday, new Date(startToday.getTime() + DAY_MS)),
+    historyPerHour(today),
+  ]);
+  return buildTodayHourly({ today, now, todayVisits, history });
+}
+
 export async function calculateCurrentCrowd() {
   const today = jakartaDate();
-  const pricing = await getPricing();
+  const [pricing, forecast] = await Promise.all([getPricing(), hourlyCrowdToday(today)]);
 
   const insideTickets = await db.ticket.findMany({
     where: {
@@ -35,7 +79,8 @@ export async function calculateCurrentCrowd() {
     percent,
     label,
     updatedAt: new Date().toISOString(),
-    forecast: HOURLY_FORECAST,
+    // Per jam hari ini: "aktual" untuk jam yang sudah berjalan, "prakiraan" untuk jam berikutnya.
+    forecast,
   };
 }
 

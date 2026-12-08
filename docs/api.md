@@ -469,11 +469,15 @@ Pemetaan `transaction_status` Midtrans:
     "label": "Sedang", // "< 40": Sepi, "<= 75": Sedang, "> 75": Ramai
     "updatedAt": "...",
     "forecast": [
-      { "hour": "08", "count": 30 },
+      { "hour": "08", "count": 12, "kind": "aktual" },
       ...
+      { "hour": "16", "count": 5, "kind": "prakiraan" }
     ]
   }
   ```
+- **`forecast`**: jumlah orang di lokasi per jam hari ini (08 sampai 16 WIB), dihitung dari `checkInAt`/`checkOutAt` tiket.
+  Jam yang sudah dimulai berisi angka nyata (`kind: "aktual"`). Jam berikutnya berisi rata-rata jam yang sama
+  pada 7 hari terakhir yang ada kunjungannya (`kind: "prakiraan"`). Tiket tanpa jam keluar dianggap di dalam sampai jam tutup (17.00).
 
 ### GET /admin/dashboard
 - **Akses**: Admin, Petugas
@@ -723,7 +727,7 @@ Pemetaan `transaction_status` Midtrans:
 
 ### GET /admin/insight
 - **Akses**: Admin
-- **Isi**: rating rata-rata (1 desimal), jumlah ulasan, distribusi bintang 1-5, keramaian saat ini, jam terpadat (`HOURLY_FORECAST`), dan saran (maks. 5 kalimat) dari aturan:
+- **Isi**: rating rata-rata (1 desimal), jumlah ulasan, distribusi bintang 1-5, keramaian saat ini, jam terpadat hari ini (dari `forecast` di `/crowd`, `null` bila belum ada pengunjung), dan saran (maks. 5 kalimat) dari aturan:
   - keramaian > 75% → saran tambah petugas + anjurkan datang di jam sepi;
   - rating < 4,0 → saran memeriksa ulasan terbaru;
   - ada ulasan bintang 1-2 dalam 7 hari terakhir → peringatan;
