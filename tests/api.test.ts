@@ -11,6 +11,8 @@ process.env.LOG_LEVEL = "silent";
 process.env.DATABASE_URL = "postgresql://test:test@127.0.0.1:5432/test";
 process.env.PAYMENT_MODE = "simulation";
 process.env.STORAGE_DRIVER = "local";
+// Kunci uji palsu untuk tes tanda tangan webhook Midtrans (bukan kunci asli).
+process.env.MIDTRANS_SIGNATURE_KEY = "uji-signature-secret";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -250,5 +252,35 @@ describe("aturan kekuatan password", () => {
     assert.equal(passwordSchema.safeParse("rahasiabesar1").success, false);
     assert.equal(passwordSchema.safeParse("RAHASIABESAR1").success, false);
     assert.equal(passwordSchema.safeParse("RahasiaTanpaAngka").success, false);
+  });
+});
+
+describe("webhook Midtrans", () => {
+  let api: TestServer;
+
+  before(async () => {
+    const { app } = await import("../src/app.js");
+    api = await startServer(app);
+  });
+
+  after(async () => {
+    await stopServer(api.server);
+  });
+
+  const isi = { order_id: "TK-UJI-1", status_code: "200", gross_amount: "13000.00", transaction_status: "settlement" };
+
+  it("menolak signature_key palsu dengan 403", async () => {
+    const res = await call(api.baseUrl, "/payments/midtrans/notification", jsonPost({ ...isi, signature_key: "palsu" }));
+    assert.equal(res.status, 403);
+  });
+
+  it("menerima signature_key dari Signature Secret Key (lolos ke tahap berikutnya)", async () => {
+    const { createHash } = await import("node:crypto");
+    const signature_key = createHash("sha512")
+      .update(`${isi.order_id}${isi.status_code}${isi.gross_amount}uji-signature-secret`)
+      .digest("hex");
+    const res = await call(api.baseUrl, "/payments/midtrans/notification", jsonPost({ ...isi, signature_key }));
+    // Database uji sengaja palsu, jadi tahap mencari pembayaran gagal; yang diuji: tidak ditolak 403.
+    assert.notEqual(res.status, 403);
   });
 });

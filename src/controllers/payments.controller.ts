@@ -28,16 +28,20 @@ paymentsRouter.post("/midtrans/notification", async (req, res) => {
     return res.status(400).json({ error: "VALIDATION" });
   }
 
-  // 1. Verifikasi signature: sha512(order_id + status_code + gross_amount + SERVER_KEY)
-  const expectedSig = crypto
-    .createHash("sha512")
-    .update(`${order_id}${status_code}${gross_amount}${config.MIDTRANS_SERVER_KEY}`)
-    .digest("hex");
-
+  // 1. Verifikasi signature: sha512(order_id + status_code + gross_amount + kunci rahasia).
+  // Dokumentasi Midtrans terbaru memakai Signature Secret Key; akun lama memakai Server Key.
+  // Keduanya diterima (yang kosong diabaikan) supaya webhook sah dari akun mana pun tidak ditolak.
   const sigBuffer = Buffer.from(String(signature_key), "utf-8");
-  const expectedBuffer = Buffer.from(expectedSig, "utf-8");
+  const kunci = [config.MIDTRANS_SIGNATURE_KEY, config.MIDTRANS_SERVER_KEY].filter((k) => k.length > 0);
+  const cocok = kunci.some((k) => {
+    const expectedBuffer = Buffer.from(
+      crypto.createHash("sha512").update(`${order_id}${status_code}${gross_amount}${k}`).digest("hex"),
+      "utf-8"
+    );
+    return sigBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(sigBuffer, expectedBuffer);
+  });
 
-  if (sigBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(sigBuffer, expectedBuffer)) {
+  if (!cocok) {
     return res.status(403).json({ error: "FORBIDDEN" });
   }
 

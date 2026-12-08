@@ -58,6 +58,9 @@ const envSchema = z.object({
   MIDTRANS_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
   MIDTRANS_SERVER_KEY: z.string().default(""),
   MIDTRANS_CLIENT_KEY: z.string().default(""),
+  // Signature Secret Key dari Settings > Access Keys (akun Midtrans baru memisahkannya dari Server Key).
+  // Dipakai memverifikasi signature_key webhook. Kosong = pakai Server Key seperti akun lama.
+  MIDTRANS_SIGNATURE_KEY: z.string().default(""),
   STORAGE_DRIVER: z.enum(["local", "vercel-blob"]).default("local"),
   BLOB_READ_WRITE_TOKEN: z.string().default(""),
   // Fitur AI (hanya dua: chatbot Tanya Sira dan perbaikan foto), memakai tier GRATIS Google Gemini lewat antarmuka

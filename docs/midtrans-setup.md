@@ -10,6 +10,31 @@ redirect Midtrans, dan aplikasi Flutter tetap menampilkan QR sendiri dari `qrStr
 
 ---
 
+## Jalur cepat: server Railway (staging), tanpa ngrok
+
+Server Railway sudah punya alamat publik (`PUBLIC_BASE_URL`), jadi bagian ngrok (5 dan 7) tidak perlu.
+
+1. Buat akun di <https://dashboard.midtrans.com/register>, pastikan environment kiri atas **Sandbox**.
+2. **Settings > Access Keys** (sandbox): salin **Server Key** (`SB-Mid-server-...`) dan, bila ada,
+   **Signature Secret Key**.
+3. Railway > project SumberSira-BlackBox > environment staging > service `sumbersira-api` > **Variables**:
+   - `PAYMENT_MODE` = `midtrans`
+   - `MIDTRANS_ENV` = `sandbox`
+   - `MIDTRANS_SERVER_KEY` = Server Key sandbox
+   - `MIDTRANS_SIGNATURE_KEY` = Signature Secret Key (lewati bila dashboard tidak menampilkannya)
+   Lalu tekan **Deploy** dan tunggu status **Active**.
+4. Dashboard Midtrans > **Settings > Configuration** > **Payment Notification URL**:
+   `https://sumbersira-api-staging.up.railway.app/payments/midtrans/notification` > **Update**.
+   (Backend juga mengirim header `X-Override-Notification`, jadi langkah ini cadangan.)
+5. Beli tiket QRIS di aplikasi, salin **link gambar QR** (tombol di sheet QRIS, atau field
+   `payment.qrUrl` dari `GET /tickets/<KODE>?whatsapp=<NOMOR>`), tempel di
+   <https://simulator.sandbox.midtrans.com/v2/qris/index>, lalu bayar. Aplikasi berubah jadi Lunas
+   dalam beberapa detik.
+6. Kembali ke simulasi kapan saja: `PAYMENT_MODE` = `simulation` (dan `ALLOW_SIMULATE_PAY` = `true`
+   bila tombol "Saya Sudah Bayar" ingin dipakai), lalu Deploy.
+
+---
+
 ## 0. Ringkasan alur
 
 ```
@@ -132,9 +157,10 @@ dinyalakan ulang, URL gratis berubah → perbarui `.env` **dan** dashboard.
 1. Nyalakan backend: `npm run dev` (port 4000).
 2. Jalankan aplikasi: `flutter run` (emulator) atau `flutter run -d edge`.
 3. Beli tiket **QRIS** di aplikasi → akan muncul QR asli Midtrans.
-4. Buka simulator QRIS: <https://simulator.sandbox.midtrans.com/>
-   → pilih **QRIS** → tempel isi `qrString` (dari aplikasi, atau dari
-   `GET http://localhost:4000/payments/<id>`) → pilih channel (mis. GoPay) → **Pay**.
+4. Buka simulator QRIS: <https://simulator.sandbox.midtrans.com/v2/qris/index>
+   (akun sandbox lama, sebelum 4 Nov 2024: <https://simulator.sandbox.midtrans.com/qris/index>)
+   → tempel **URL gambar QR** (`qrUrl`, dari tombol "Salin link gambar QR" di aplikasi atau dari
+   `GET http://localhost:4000/payments/<id>`), bukan isi `qrString` → **Pay**.
 5. Periksa hasilnya:
    - Log backend muncul `POST /payments/midtrans/notification` (webhook masuk).
    - Dashboard Midtrans → **Transactions** → status transaksi `settlement`.
@@ -201,7 +227,7 @@ Kalau hanya ingin memastikan QR keluar dan status berubah **tanpa** webhook:
 | `PAYMENT_PROVIDER_ERROR` saat beli tiket | `MIDTRANS_SERVER_KEY` salah/tertukar produksi-sandbox, atau channel QRIS belum aktif | Cek ulang Access Keys sesuai environment, cek menu Payment Channels |
 | Server gagal start: "MIDTRANS_SERVER_KEY wajib diisi..." | `PAYMENT_MODE=midtrans` tapi key kosong | Isi key sandbox |
 | QR muncul tapi tidak pernah lunas | Webhook tidak sampai (localhost/URL salah) dan polling tidak jalan | Isi `PUBLIC_BASE_URL`, daftarkan notifikasi, atau tunggu polling `GET /payments/:id` |
-| Webhook masuk tapi `403 FORBIDDEN` | Signature tidak cocok → server key di `.env` bukan yang dipakai Midtrans | Samakan key dengan environment transaksi |
+| Webhook masuk tapi `403 FORBIDDEN` | Signature tidak cocok: akun baru menandatangani webhook dengan **Signature Secret Key**, atau server key tertukar environment | Isi `MIDTRANS_SIGNATURE_KEY`, samakan key dengan environment transaksi. Polling tetap menandai lunas walau webhook ditolak |
 | Webhook `200 {ignored:true}` | `order_id` tidak ada di DB, atau `gross_amount` ≠ `payment.amount` | Pastikan transaksi dibuat lewat backend ini, jangan ubah nominal manual |
 | QR kedaluwarsa (15 menit) | Batas waktu Midtrans | Buat pesanan/tiket baru |
 | Foto galeri tidak tampil di HP | `PUBLIC_BASE_URL` kosong → URL `localhost` | Isi `PUBLIC_BASE_URL` (lihat tabel variabel lingkungan di README) |
