@@ -10,7 +10,7 @@
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/api.test.ts tests/hourly-crowd.test.ts tests/whatsapp.test.ts",
+    "test": "tsx --test tests/api.test.ts tests/hourly-crowd.test.ts tests/whatsapp.test.ts tests/chat-ruang-lingkup.test.ts",
     "postinstall": "prisma generate",
     "db:apply": "tsx scripts/db-apply.ts",
     "seed": "tsx prisma/seed.ts",

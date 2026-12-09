@@ -38,8 +38,9 @@ const JAWABAN_DITERUSKAN =
 // 1) Tombol jawaban cepat (teks persis sama dengan tombol yang diatur admin) dijawab langsung dengan jawaban FAQ admin,
 //    tanpa AI: cepat, gratis, dan pasti sesuai yang ditulis admin.
 // 2) Pertanyaan lain dijawab AI: angka dan aturan resmi (harga, wahana, jam, keramaian, FAQ) hanya dari data resmi,
-//    pertanyaan umum seputar Sumber Sira boleh dari pengetahuan umum AI. Bila AI tidak bisa menjawab, pertanyaan
-//    diteruskan ke pengelola (daftar Belum Terjawab) dan aplikasi menerima questionId untuk mengambil balasannya.
+//    pertanyaan seputar Sumber Sira dan rencana kunjungan boleh dari pengetahuan umum AI. Pertanyaan di luar ranah itu
+//    (mis. ibukota negara) ditolak dengan teks tetap. Bila AI tidak bisa menjawab, pertanyaan diteruskan ke pengelola
+//    (daftar Belum Terjawab) dan aplikasi menerima questionId untuk mengambil balasannya.
 // 3) Tanpa AI (belum ada kunci, jatah habis, atau galat): FAQ kata kunci bila cocok; bila tidak, diteruskan ke
 //    pengelola dengan pemberitahuan bahwa jawabannya butuh waktu.
 chatRouter.post("/", writeLimiter, async (req, res) => {
@@ -69,6 +70,10 @@ chatRouter.post("/", writeLimiter, async (req, res) => {
 
   const ai = await tanyaAsisten(pesan, parsed.data.history ?? []);
   if (ai) {
+    // Pertanyaan di luar ranah Sumber Sira: teks penolakan tetap dari server, tidak diteruskan ke pengelola.
+    if (ai.luarTopik) {
+      return res.json({ answer: ai.answer, matched: true, source: "ai", scope: "luar_topik" });
+    }
     if (!ai.answered) {
       const q = await db.unansweredQuestion.create({ data: { question: pesan } });
       return res.json({ answer: ai.answer, matched: false, source: "ai", questionId: q.id });
